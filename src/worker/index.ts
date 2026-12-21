@@ -706,7 +706,7 @@ app.post('/api/accounts/verify-chunk', async (c) => {
     const rt = await decryptText(row.refresh_token_enc, secret);
 
     // Stage 1: Refresh RT
-    const refreshRes = await adapter.refreshToken(rt, providerCfg);
+    const refreshRes = await adapter.refreshToken(rt, providerCfg, c.env);
     await c.env.DB.prepare(
       `INSERT INTO verification_logs (id, account_id, stage, success, latency_ms, error_code, detail_json)
        VALUES (?, ?, 'rt_refresh', ?, ?, ?, ?)`
@@ -754,8 +754,8 @@ app.post('/api/accounts/verify-chunk', async (c) => {
         .run();
     }
 
-    // Stage 2: High-Tier Model Probe
-    const probeRes = await adapter.probeHighTierModel(refreshRes.accessToken, providerCfg);
+    // Stage 2: High-Tier Model & Cloud Code Probe
+    const probeRes = await adapter.probeHighTierModel(refreshRes.accessToken, providerCfg, c.env);
     await c.env.DB.prepare(
       `INSERT INTO verification_logs (id, account_id, stage, success, latency_ms, error_code, detail_json)
        VALUES (?, ?, 'high_model_probe', ?, ?, ?, ?)`
@@ -781,6 +781,12 @@ app.post('/api/accounts/verify-chunk', async (c) => {
       rt_valid: true,
       model_available: probeRes.available,
       model_tested: probeRes.modelTested,
+      tier_id: probeRes.tierId,
+      tier_name: probeRes.tierName,
+      region_code: probeRes.regionCode,
+      default_model: probeRes.defaultModel,
+      available_models: probeRes.availableModels,
+      quota_groups: probeRes.quotaGroups,
       rt_latency_ms: refreshRes.latencyMs,
       probe_latency_ms: probeRes.latencyMs,
       message: probeRes.available ? probeRes.tierInfo : probeRes.errorMessage,

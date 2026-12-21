@@ -6,4 +6,6 @@ export interface Env {
   };
   ENCRYPTION_SECRET: string;
   AI_MODEL?: string;
+  AGY_OAUTH_CLIENT_ID?: string;
+  AGY_OAUTH_CLIENT_SECRET?: string;
 }
