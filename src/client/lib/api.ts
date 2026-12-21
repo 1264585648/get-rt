@@ -1,10 +1,16 @@
 import type {
+  AccountEventItem,
   AccountItem,
   CollectionLink,
   DashboardStats,
   DecryptedAccountSecret,
+  HealthStatus,
   ParsedAccountCandidate,
   Supplier,
+  TierStatus,
+  UpgradeOrder,
+  UpgradePortalItem,
+  WorkflowStage,
 } from '../../shared/types';
 
 async function request<T>(url: string, init?: RequestInit): Promise<T> {
@@ -46,14 +52,75 @@ export const api = {
       method: 'POST',
       body: JSON.stringify(payload),
     }),
-  updateLink: (id: string, payload: { status?: string; auto_deliver?: boolean }) =>
+  updateLink: (
+    id: string,
+    payload: {
+      status?: string;
+      auto_deliver?: boolean;
+      supplier_id?: string;
+      buyer_name?: string;
+      batch_name?: string;
+      expected_count?: number;
+      sync_accounts?: boolean;
+    }
+  ) =>
     request<{ link: CollectionLink }>(`/api/links/${id}`, {
       method: 'PATCH',
       body: JSON.stringify(payload),
     }),
   deleteLink: (id: string) => request<{ ok: boolean }>(`/api/links/${id}`, { method: 'DELETE' }),
 
-  // Public Supplier Portal
+  // Upgrade Supplier Orders
+  getUpgradeOrders: () => request<{ orders: UpgradeOrder[] }>('/api/upgrade-orders'),
+  createUpgradeOrder: (payload: {
+    accountIds: string[];
+    recharge_supplier_id: string;
+    buyer_name: string;
+    title: string;
+    expires_in_hours?: number | null;
+  }) =>
+    request<{ order: UpgradeOrder }>('/api/upgrade-orders', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  updateUpgradeOrder: (id: string, payload: { status?: string; title?: string }) =>
+    request<{ order: UpgradeOrder }>(`/api/upgrade-orders/${id}`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    }),
+
+  // Public Upgrade Supplier Portal
+  getUpgradePortal: (token: string) =>
+    request<{
+      order: {
+        id: string;
+        title: string;
+        buyer_name: string;
+        recharge_supplier_name: string;
+        status: string;
+        expires_at: string | null;
+        created_at: string;
+      };
+      items: UpgradePortalItem[];
+    }>(`/api/upgrade/${token}`),
+
+  updateUpgradeItemStatus: (
+    token: string,
+    accountId: string,
+    payload: { health_status?: HealthStatus; tier_status?: TierStatus; note?: string }
+  ) =>
+    request<{ ok: boolean }>(`/api/upgrade/${token}/accounts/${accountId}/status`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  verifyUpgradeItem: (token: string, accountId: string) =>
+    request<{ ok: boolean; result: Record<string, unknown> }>(
+      `/api/upgrade/${token}/accounts/${accountId}/verify`,
+      { method: 'POST' }
+    ),
+
+  // Public Supplier Collection Portal
   getCollectChannel: (token: string) =>
     request<{
       channel: {
@@ -73,6 +140,8 @@ export const api = {
         has_password: boolean;
         has_totp: boolean;
         status: AccountItem['status'];
+        tier_status?: TierStatus;
+        health_status?: HealthStatus;
         parse_source: 'regex' | 'workers_ai' | 'manual';
         created_at: string;
       }>;
@@ -117,14 +186,16 @@ export const api = {
     }),
 
   // Accounts Vault
-  getAccounts: (params?: { status?: string; link_id?: string; q?: string }) => {
+  getAccounts: (params?: { view?: string; link_id?: string; q?: string }) => {
     const qs = new URLSearchParams();
-    if (params?.status) qs.set('status', params.status);
+    if (params?.view) qs.set('view', params.view);
     if (params?.link_id) qs.set('link_id', params.link_id);
     if (params?.q) qs.set('q', params.q);
     const suffix = qs.toString() ? `?${qs.toString()}` : '';
     return request<{ accounts: AccountItem[] }>(`/api/accounts${suffix}`);
   },
+  getAccountEvents: (id: string) =>
+    request<{ events: AccountEventItem[] }>(`/api/accounts/${id}/events`),
   revealAccount: (id: string) =>
     request<{ secret: DecryptedAccountSecret }>(`/api/accounts/${id}/reveal`),
   updateAccount: (
@@ -145,6 +216,25 @@ export const api = {
     }>('/api/accounts/verify-chunk', {
       method: 'POST',
       body: JSON.stringify({ accountIds }),
+    }),
+
+  markDelivered: (payload: { accountIds: string[]; delivered_to: string; note?: string }) =>
+    request<{ ok: boolean; count: number }>('/api/accounts/mark-delivered', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  updateLifecycle: (payload: {
+    accountIds: string[];
+    tier_status?: TierStatus;
+    health_status?: HealthStatus;
+    workflow_stage?: WorkflowStage;
+    delivered_to?: string;
+    note?: string;
+  }) =>
+    request<{ ok: boolean; count: number }>('/api/accounts/update-lifecycle', {
+      method: 'POST',
+      body: JSON.stringify(payload),
     }),
 
   // Configs
